@@ -37,7 +37,7 @@ Both examples show **4% used today** with two full days after today. The preferr
 | Weekly balance now | 54% | 24% |
 | Today's plan | 13% | 9.33% |
 | Available today | **9%** | **5.33%** |
-| Saved so far | 6.3 pp | 3.4 pp |
+| Saved so far | +6.3 pp | +3.4 pp |
 
 On the right, 28% divided across three days gives about 9.33% per day. After spending 4%, you have 5.33% left today. The crossed-out 13% stays saved as your preference. Hatching shows the unavailable part of the meter. A partial final day counts only until the scheduled weekly reset.
 
@@ -54,6 +54,8 @@ Click **Budget details** to open a second column on the right. The daily chart a
   </picture>
 </p>
 <p align="center"><sub>Full-size HEIC · Weekly forecast (<a href="Docs/Images/Forecast-Light.heic">Light</a> · <a href="Docs/Images/Forecast-Dark.heic">Dark</a>)</sub></p>
+
+**Daily plan** includes earlier days since the last reset. Green shows usage within that day's budget. Red shows the excess. For example, **14% (−2%)** means you spent 16% after the reset on a 14% budget. On days below budget, **14% (+8%)** means you used 6% of a 14% plan and saved 8 points. Today's row shows the remaining amount until you run out, then shows any overrun. Future rows show planned amounts.
 
 Open **What if I use more today?** below the charts to preview how much you would borrow from later days. It works with Budget details open or closed. The menu remembers both disclosure states separately. The simulated amount never changes your budget or usage history.
 
@@ -80,7 +82,7 @@ In the forecast above, **−3.67%** beside **Preferred daily budget** shows why 
 - **19:30 · Slow down.** You have spent 11% of 13%. The remaining 2 points must last 4½ hours, so aim for about 0.44 percentage points per hour (pp/h).
 - **21:00 · Using reserve.** You have spent 15% of 13%. The chart extends below zero. With 53% left and four more days at 13%, you can use **1% spare** before reducing a future day's plan.
 
-The daily chart's dashed line follows an even pace. The solid line tracks what remains. **Spent less** and **Spent more** compare total spending so far with the daily plan. Orange warns of a fast pace. Red calls for slowing down or flags an exhausted budget. The meter's plan marker disappears when the budget is green.
+A plus sign means savings and a minus sign means overspending. The daily chart compares spending with the dashed line at the current time. Completed days use the full plan for that day. The solid line tracks what remains. **Spent less** and **Spent more** compare total spending so far with the daily plan. Orange warns of a fast pace. Red calls for slowing down or flags an exhausted budget. The meter's plan marker disappears when the budget is green.
 
 The menu bar shows guidance above **Current / Target**. Both rates use percentage points per hour (pp/h). **Current** uses up to the last hour of observations and shows **…** until there are ten minutes of readings. **Target** divides the remaining budget by the hours left.
 

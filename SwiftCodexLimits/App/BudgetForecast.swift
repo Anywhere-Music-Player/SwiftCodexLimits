@@ -7,6 +7,49 @@ struct BudgetForecast {
         let remaining: Double
     }
 
+    struct Day: Identifiable {
+        let date: Date
+        let refill: Date?
+        let used: Double?
+        let partial: Bool
+        let allocation: WeeklyOutlook.Allocation?
+        let plan: Double?
+        let budgetDelta: Double?
+        var excess: Double? {
+            guard let budgetDelta, budgetDelta < 0 else { return nil }
+            return -budgetDelta
+        }
+        var id: Date { date }
+        var today: Bool { used != nil && allocation != nil }
+
+        // A completed row shows actual usage. Today's allocation stays visible
+        // while there is a remaining allowance or usable reserve.
+        var showsUsage: Bool {
+            allocation == nil || (today && allocation?.amount == 0 && excess != nil)
+        }
+
+        var usageFractions: (within: Double, over: Double)? {
+            guard let used, let plan else { return nil }
+            if let excess, used > 0 {
+                let over = min(1, excess / used)
+                return (1 - over, over)
+            }
+            return (plan > 0 ? min(1, used / plan) : 0, 0)
+        }
+
+        var balanceLabel: String? {
+            guard showsUsage, let budgetDelta, budgetDelta != 0,
+                  !partial || budgetDelta < 0 else { return nil }
+            return "(" + signedBudgetPercent(budgetDelta, upperBound: partial) + ")"
+        }
+
+        var usedLabel: String? {
+            guard let used else { return nil }
+            return (partial ? "≥" : "") + budgetPercent(used)
+        }
+    }
+
+    let days: [Day]
     let recorded: [Point]
     let preferred: [Point]
     let planned: [Point]
@@ -19,11 +62,26 @@ struct BudgetForecast {
         reset = week.reset
         balance = week.balance
         let current = Point(date: budget.now, remaining: week.available)
+        // Join at today only. Recorded spending is already reflected in the live balance.
+        let history = budget.cycleUsage
+        var rows = history.indices.map { index in
+            let day = history[index]
+            let today = index == history.count - 1
+            // A gap before a refill does not invalidate spending after it.
+            let uncertainEnd = !today && history[index + 1].openingRemaining == nil
+            return Day(date: day.date, refill: day.split?.reset,
+                       used: today ? budget.spent : day.activeAmount,
+                       partial: today ? budget.partial : day.partial && (day.split == nil || uncertainEnd),
+                       allocation: today ? week.days.first : nil, plan: day.plan, budgetDelta: day.budgetDelta)
+        }
+        rows += week.days.dropFirst().map {
+            Day(date: $0.date, refill: nil, used: nil, partial: false, allocation: $0, plan: nil, budgetDelta: nil)
+        }
+        days = rows
         var past: [Point] = []
         if budget.reset == nil && !budget.partial {
             // A daily opening is a sample. Stop at a gap or the most recent refill.
-            let days = budget.usage.suffix(budget.cycleDay ?? budget.usage.count)
-            for day in days.dropLast().reversed() {
+            for day in history.dropLast().reversed() {
                 guard let opening = day.openingRemaining, !day.partial || day.split != nil else { break }
                 past.append(Point(date: day.split?.reset ?? day.date, remaining: opening))
                 if day.split != nil { break }
@@ -109,9 +167,7 @@ struct BudgetForecastView: View {
                 Text(String(format: String(localized: "%@ at %@"),
                             deficit ? String(localized: "Shortfall") : String(localized: "Weekly reserve"), goal))
                 Spacer()
-                let sign = deficit ? "−" : (forecast.balance > 0 ? "+" : "")
-                let magnitude = abs(forecast.balance)
-                Text(sign + (magnitude > 0 && magnitude < 0.005 ? "<" + budgetPercent(0.01) : budgetPercent(magnitude)))
+                Text(signedBudgetPercent(forecast.balance))
                     .font(.system(size: 15, weight: .bold)).foregroundStyle(deficit ? Color.red : .green)
             }.frame(height: 18)
             HStack(spacing: 2) {
@@ -201,6 +257,37 @@ struct BudgetForecastView: View {
                 if deficit { draw(forecast.preferred, color: .red, dashed: true) }
             }
             draw(forecast.recorded, color: .blue)
+            // Keep the daily charges in a separate band above the balance curve.
+            let slots = forecast.days.filter { $0.used != nil && (($0.refill ?? $0.date) >= first.date || $0.today) }
+            label(String(localized: "Used"), x: rect.minX - 3, y: 8, anchor: .trailing)
+            // Reserve space for both short edge days even when reset is close to midnight.
+            let width = min(29, rect.width / CGFloat(max(1, slots.count)))
+            var left = rect.minX
+            for (index, day) in slots.enumerated() {
+                guard let used = day.usedLabel else { continue }
+                let next = forecast.days.first { $0.date > day.date }?.date ?? forecast.reset
+                let start = max(first.date, day.refill ?? day.date)
+                let midpoint = start.addingTimeInterval(next.timeIntervalSince(start) / 2)
+                let x = rect.minX + rect.width * midpoint.timeIntervalSince(first.date) / duration
+                let right = rect.maxX - width * CGFloat(slots.count - index - 1)
+                let center = min(right - width / 2, max(left + width / 2, x))
+                left = center + width / 2
+                let text = context.resolve(Text(used).font(.system(size: 9, weight: .semibold)).foregroundColor(.blue))
+                var band = context
+                band.translateBy(x: center, y: 8)
+                band.scaleBy(x: min(1, (width - 2) / text.measure(in: size).width), y: 1)
+                band.draw(text, at: .zero, anchor: .center)
+                if let opening = forecast.recorded.first(where: { $0.date == start }), start < current.date {
+                    let p = point(opening)
+                    if index > 0 {
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: p.x, y: 16))
+                        tick.addLine(to: p)
+                        context.stroke(tick, with: .color(.blue.opacity(0.23)), lineWidth: 0.75)
+                    }
+                    context.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)), with: .color(.blue))
+                }
+            }
             let now = point(current)
             // The lines descend. Prefer the clear side of the current point and
             // keep the percentage off the horizontal grid as the chart resizes.

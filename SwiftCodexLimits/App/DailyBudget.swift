@@ -36,21 +36,21 @@ struct DailyUsage: Codable, Identifiable {
     var activeAmount: Double? { split?.after ?? amount }
 
     // Compare only the current cycle at display precision. Old archives may lack a plan.
-    private var difference: Double? {
+    var budgetDelta: Double? {
         guard let activeAmount, let plan else { return nil }
-        return ((activeAmount * 100).rounded() - (plan * 100).rounded()) / 100
+        return ((plan * 100).rounded() - (activeAmount * 100).rounded()) / 100
     }
 
     var overBudget: Double? {
-        guard let difference, difference > 0 else { return nil }
-        return difference
+        guard let budgetDelta, budgetDelta < 0 else { return nil }
+        return -budgetDelta
     }
 
     var status: Status {
-        guard let difference else { return .unknown }
-        if difference > 0 { return .over }
+        guard let budgetDelta else { return .unknown }
+        if budgetDelta < 0 { return .over }
         if partial && split == nil { return .unknown }
-        return difference == 0 ? .met : .under
+        return budgetDelta == 0 ? .met : .under
     }
 }
 
@@ -88,6 +88,8 @@ final class DailyHistory {
         func crossedReset(since prior: Sample) -> Bool {
             if used == 0 && prior.used > 0 { return true }
             guard let deadline = prior.reset, let reset else { return false }
+            // An early refill can already have usage by the first poll (e.g. a banked reset).
+            if used < prior.used && reset.timeIntervalSince(deadline) > DailyHistory.deadlineTolerance { return true }
             return prior.date < deadline && deadline <= date && reset > deadline
         }
     }
@@ -271,7 +273,9 @@ final class DailyHistory {
         var spent = 0.0
         // A gap spanning midnight cannot be attributed to one day if usage changed.
         if first.date == interval.start {
-            points.append(.init(date: interval.start, spent: 0))
+            // An ordinary midnight reading closes yesterday. A new cycle starts at zero.
+            if first.refill == interval.start { spent = first.used }
+            points.append(.init(date: interval.start, spent: spent))
         } else if let prior, !first.crossedReset(since: prior),
                   prior.used == first.used || first.date.timeIntervalSince(prior.date) <= 360 {
             points.append(.init(date: interval.start, spent: 0))
@@ -319,7 +323,7 @@ final class DailyHistory {
                 points.append(.init(date: sample.date, spent: spent))
             }
         }
-        return DailyBudget(interval: interval, points: points, usage: daily.usage, reset: daily.reset,
+        return DailyBudget(interval: interval, points: points, usage: daily.usage, cycleUsage: daily.cycleUsage, reset: daily.reset,
                            now: now, preferred: daily.preferred, cycleDay: daily.cycleDay,
                            noon: plan.start.addingTimeInterval(interval.duration / 2), weekly: week, globalPlan: plan)
     }
@@ -350,7 +354,8 @@ final class DailyHistory {
         let spent = points.last!.spent
         let weekly = WeeklyOutlook(now: now, measured: last.date, reset: last.reset,
                                    used: last.used, spent: spent, target: Double(settings.percent), calendar: calendar)
-        let usage = (-6...0).compactMap { offset -> DailyUsage? in
+        // A seven-day window starting mid-day spans eight local dates.
+        let recent = (-7...0).compactMap { offset -> DailyUsage? in
             guard let date = calendar.date(byAdding: .day, value: offset, to: interval.start) else { return nil }
             if offset == 0 {
                 return DailyUsage(date: date, amount: dailyPoints.last!.spent, partial: dailyPoints[0].date > interval.start,
@@ -368,7 +373,13 @@ final class DailyHistory {
                                                      to: interval.start).day else { return nil }
             return days + 1
         }
-        return DailyBudget(interval: interval, points: points, usage: usage, reset: reset, now: now,
+        // Only use the scheduled window as a date range when no refill was observed.
+        // Missing archive entries stay unknown, even when the deadline is known.
+        let inferredStart = weekly.map { calendar.startOfDay(for: $0.reset.addingTimeInterval(-604800)) }
+        let inferredDays = inferredStart.map { first in recent.filter { $0.date >= first }.count }
+        let cycle = Array(recent.suffix(max(1, cycleDay ?? inferredDays ?? 1)))
+        return DailyBudget(interval: interval, points: points, usage: Array(recent.suffix(7)),
+                           cycleUsage: cycle, reset: reset, now: now,
                            preferred: Double(settings.percent), cycleDay: cycleDay,
                            noon: calendar.date(bySettingHour: 12, minute: 0, second: 0, of: now) ?? interval.start,
                            weekly: weekly)
@@ -383,6 +394,7 @@ struct DailyBudget {
     let interval: DateInterval
     let points: [Point]
     let usage: [DailyUsage]
+    let cycleUsage: [DailyUsage]
     let reset: Date?
     let now: Date
     let preferred: Double

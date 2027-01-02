@@ -567,6 +567,7 @@ enum BudgetDiagnostics {
                 row["openingRemaining"] = day.openingRemaining
                 row["plan"] = day.plan
                 row["overBudget"] = day.overBudget
+                row["budgetDelta"] = day.budgetDelta
                 if let split = day.split {
                     row["reset"] = iso.string(from: split.reset)
                     row["beforeReset"] = split.before
@@ -582,6 +583,19 @@ enum BudgetDiagnostics {
         report["previewAvailable"] = budget.previewWeek != nil
         report["previewExpanded"] = budget.previewWeek != nil && BudgetDisclosureView.isPreviewExpanded(in: defaults)
         if let forecast = BudgetForecast(budget: budget) {
+            report["cycleDays"] = forecast.days.map { day -> [String: Any] in
+                var row: [String: Any] = ["date": iso.string(from: day.date), "partial": day.partial]
+                row["refill"] = day.refill.map(iso.string)
+                row["used"] = day.used
+                row["plan"] = day.plan
+                row["overBudget"] = day.excess
+                row["overBudgetLabel"] = day.excess == nil ? nil : day.balanceLabel
+                row["balanceLabel"] = day.balanceLabel
+                row["budgetDelta"] = day.budgetDelta
+                row["showsUsage"] = day.showsUsage
+                row["allocation"] = day.allocation?.amount
+                return row
+            }
             report["weeklyForecastBalance"] = forecast.balance
             report["preferredRunsOut"] = forecast.runsOut.map(iso.string)
         }

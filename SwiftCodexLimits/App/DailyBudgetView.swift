@@ -6,12 +6,12 @@ extension DailyBudget {
     var dailySavingsRow: (label: String, value: String, color: Color)? {
         guard globalPlan == nil, allowance > 0 else { return nil }
         let delta = roundedPlanDelta
-        let amount = budgetPercent(abs(delta))
+        let amount = signedBudgetPercent(delta, upperBound: partial)
         if delta < 0 {
-            return (String(localized: "Spent above plan"), (partial ? "≥ " : "") + amount, .red)
+            return (String(localized: "Spent above plan"), amount, .red)
         }
         // Missing readings may include spending that we cannot attribute to today.
-        return (String(localized: "Saved so far"), (partial ? "≤ " : "") + amount,
+        return (String(localized: "Saved so far"), amount,
                 delta > 0 && !partial ? .green : .secondary)
     }
 
@@ -203,11 +203,10 @@ extension DailyBudget {
     var savingsSummary: String? {
         guard globalPlan != nil, remaining > 0 else { return nil }
         if let availableNow {
-            return String(format: String(localized: "Includes %@ pp saved vs. the original plan"), availableNow.formatted())
+            return String(format: String(localized: "Includes %@ pp saved vs. the original plan"), signedPoints(availableNow))
         }
         if planDelta <= -0.1 {
-            let excess = (-planDelta).formatted(.number.precision(.fractionLength(0...1)))
-            return String(format: String(localized: "Spent %@ pp more than originally planned"), excess)
+            return String(format: String(localized: "Over budget vs. the original plan (%@ pp)"), signedPoints(roundedPlanDelta))
         }
         return String(localized: "Balance matches the original plan")
     }
@@ -234,10 +233,9 @@ extension DailyBudget {
         let delta = roundedPlanDelta
         guard delta != 0 else { return caption }
         // Missing readings can only lower the signed difference from the dashed line.
-        let bound = partial ? "≤ " : ""
-        let sign = delta < 0 ? "−" : "+"
+        let difference = signedBudgetPercent(delta, upperBound: partial)
         let color: NSColor = delta < 0 ? .systemRed : (partial ? .secondaryLabelColor : MenuBarPresentation.metricColor(.normal))
-        caption.append(NSAttributedString(string: " (" + bound + sign + budgetPercent(abs(delta)) + ")", attributes: [
+        caption.append(NSAttributedString(string: " (" + difference + ")", attributes: [
             .font: font, .foregroundColor: color
         ]))
         return caption
@@ -247,10 +245,7 @@ extension DailyBudget {
 
     var pausedBalance: String? {
         guard globalPlan == nil, paceRemaining == 0 else { return nil }
-        let bound = partial ? "≤ " : ""
-        guard overrun > 0 else { return bound + budgetPercent(0) }
-        let amount = overrun < 0.005 ? "<" + budgetPercent(0.01) : budgetPercent(overrun)
-        return bound + "−" + amount
+        return signedBudgetPercent(-overrun, upperBound: partial)
     }
 
     func statusImage(beside usage: NSImage?, textSize: MenuBarTextSize, displayScale: CGFloat = 2) -> NSImage {
@@ -793,8 +788,7 @@ extension DailyUsage {
         let precise = min(plan, overBudget) < 0.1 || activeAmount != activeAmount.rounded()
         let within = precise ? (plan * 100).rounded() / 100 : (plan * 10).rounded() / 10
         let excess = precise ? overBudget : activeAmount - within
-        let sign = partial && split == nil ? "≥" : "+"
-        return (budgetPercent(within), sign + budgetPercent(excess))
+        return (budgetPercent(within), signedBudgetPercent(-excess, upperBound: partial && split == nil))
     }
 
     var beforeResetLabel: String? {
@@ -819,8 +813,9 @@ extension DailyUsage {
             } else if let historyLabel {
                 lines.append(String(localized: "Total") + "  " + historyLabel)
             }
-            let bound = partial && split == nil ? "≥" : ""
-            lines.append(String(localized: "Over budget") + "  " + bound + budgetPercent(overBudget))
+            lines.append(String(localized: "Over budget") + "  " + signedBudgetPercent(-overBudget, upperBound: partial && split == nil))
+        } else if status == .under, let budgetDelta {
+            lines.append(String(localized: "Under budget") + "  " + signedBudgetPercent(budgetDelta))
         }
         return lines.filter { !$0.isEmpty }.joined(separator: "\n")
     }
@@ -944,6 +939,14 @@ func budgetPercent(_ amount: Double) -> String {
     (amount / 100).formatted(.percent.precision(.fractionLength(0...2)))
 }
 
+// A balance is always plan minus usage. Incomplete usage can only lower it.
+func signedBudgetPercent(_ balance: Double, upperBound: Bool = false) -> String {
+    let sign = balance < 0 ? "−" : (balance > 0 ? "+" : "")
+    let amount = abs(balance)
+    let value = amount > 0 && amount < 0.005 ? "<" + budgetPercent(0.01) : budgetPercent(amount)
+    return (upperBound ? "≤ " : "") + sign + value
+}
+
 func rate(_ value: Double) -> String {
     String(format: String(localized: "%@ pp/h"), paceNumber(value))
 }
@@ -961,10 +964,9 @@ extension WeeklyOutlook {
         guard let daily = dailyIfStopped else { return nil }
         let difference = daily - Double(percent)
         guard difference != 0 else { return nil }
-        let sign = difference > 0 ? "+" : "−"
         let help = String(format: String(localized: "If you stop now, you can use %@ per day from tomorrow until reset."),
                           budgetPercent(daily))
-        return ("(" + sign + budgetPercent(abs(difference)) + ")", difference > 0 ? .green : .red, help)
+        return ("(" + signedBudgetPercent(difference) + ")", difference > 0 ? .green : .red, help)
     }
 }
 
@@ -997,44 +999,10 @@ struct BudgetDetails: View {
 
     private var contents: some View {
         VStack(spacing: layout.gap) {
-            if let week = budget.weekly {
-                if let forecast = BudgetForecast(budget: budget) {
-                    BudgetForecastView(forecast: forecast, budget: budget, week: week, layout: layout)
-                    Divider()
-                }
-                Text("Daily plan").font(.system(size: 12, weight: .semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(spacing: week.days.count > 7 ? layout.scaled(0, 2) : layout.scaled(1, 5)) {
-                    ForEach(week.days) { day in
-                        let today = day.id == week.days.first?.id
-                        HStack(spacing: 6) {
-                            Text(day.date, format: .dateTime.day().month(.abbreviated))
-                            if today {
-                                Text(budget.spendingReserve ? String(localized: "Reserve available") : String(localized: "Remaining"))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            } else if day.weight < 1 {
-                                Text(String(format: String(localized: "Until %@"), week.reset.formatted(.dateTime.hour().minute())))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                            Capsule().fill(.secondary.opacity(0.18))
-                                .frame(width: 64, height: 5)
-                                .overlay(alignment: .leading) {
-                                    Capsule().fill(today ? Color(nsColor: budget.planColor()) : (day.weight < 1 ? Color.blue : Color.secondary))
-                                        .frame(width: 64 * day.fraction)
-                                        .opacity(today ? 1 : 0.65)
-                                }
-                                .accessibilityHidden(true)
-                            let bound = today && budget.partial && !budget.spendingReserve ? "≤ " : ""
-                            Text(bound + budgetPercent(day.amount))
-                                .frame(minWidth: 60, alignment: .trailing)
-                                .fontWeight(today ? .semibold : .regular)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .font(.system(size: layout.scaled(11, 12)))
-                .frame(maxHeight: .infinity, alignment: .top)
+            if let week = budget.weekly, let forecast = BudgetForecast(budget: budget) {
+                BudgetForecastView(forecast: forecast, budget: budget, week: week, layout: layout)
+                Divider()
+                schedule(forecast)
                 Divider()
             } else {
                 HStack {
@@ -1048,6 +1016,100 @@ struct BudgetDetails: View {
         .font(.system(size: 13)).monospacedDigit()
         .frame(width: 266)
         .padding(.horizontal, 12).padding(.top, layout.verticalInset)
+    }
+
+    private func schedule(_ forecast: BudgetForecast) -> some View {
+        let compact = forecast.days.count > 7
+        return VStack(spacing: layout.gap) {
+            Text("Daily plan").font(.system(size: 12, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: compact ? layout.scaled(0, 2) : layout.scaled(1, 5)) {
+                ForEach(forecast.days) { day in
+                    HStack(spacing: 5) {
+                        HStack(spacing: 4) {
+                            Text(day.date, format: .dateTime.day().month(.abbreviated))
+                                .fontWeight(day.today ? .semibold : .regular)
+                                .fixedSize()
+                            dayNote(day, reset: forecast.reset)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.frame(width: 90, alignment: .leading)
+                        dayMeter(day)
+                        dayValue(day).frame(width: 84, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .help(day.usedLabel.map { String(localized: "Used") + " " + $0 } ?? "")
+                }
+            }
+            .font(.system(size: layout.scaled(11, 12)))
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .lineLimit(1).minimumScaleFactor(0.78)
+    }
+
+    @ViewBuilder private func dayNote(_ day: BudgetForecast.Day, reset: Date) -> some View {
+        if day.today {
+            if budget.spendingReserve {
+                Text("Reserve")
+            } else if day.showsUsage {
+                Text("Today")
+            } else {
+                Text("Remaining")
+            }
+        } else if let refill = day.refill {
+            Text(String(format: String(localized: "Since %@"), refill.formatted(date: .omitted, time: .shortened)))
+        } else if day.showsUsage, let used = day.usedLabel {
+            Text(String(localized: "Used") + " " + used)
+        } else if let allocation = day.allocation, allocation.weight < 1 {
+            Text(String(format: String(localized: "Until %@"), reset.formatted(.dateTime.hour().minute())))
+        }
+    }
+
+    private func dayMeter(_ day: BudgetForecast.Day) -> some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Color.secondary.opacity(0.18)
+                if day.showsUsage, let fractions = day.usageFractions {
+                    // Preserve a visible red tip even for a hundredth of a point.
+                    let over = fractions.over > 0 ? max(2, width * fractions.over) : 0
+                    HStack(spacing: 0) {
+                        Rectangle().fill(day.partial && day.excess == nil ? Color.secondary : .green)
+                            .frame(width: min(width - over, width * fractions.within))
+                        Rectangle().fill(Color.red).frame(width: over)
+                    }
+                } else if let allocation = day.allocation {
+                    let tint = day.today ? Color(nsColor: budget.planColor()) : (allocation.weight < 1 ? Color.blue : .secondary)
+                    Rectangle().fill(tint).frame(width: width * allocation.fraction).opacity(day.today ? 1 : 0.65)
+                }
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: 5)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func dayValue(_ day: BudgetForecast.Day) -> some View {
+        if day.showsUsage {
+            if let used = day.usedLabel, let plan = day.plan {
+                if let balance = day.balanceLabel {
+                    // Scale both parts together so the signed amount stays readable.
+                    let planColor: Color = day.excess == nil ? .primary : .green
+                    let tint: Color = day.excess == nil ? .green : .red
+                    Text("\(Text(budgetPercent(plan)).foregroundColor(planColor)) \(Text(balance).foregroundColor(tint))")
+                        .fontWeight(.medium)
+                        .minimumScaleFactor(0.7)
+                } else if day.partial {
+                    Text(used + " / " + budgetPercent(plan)).foregroundStyle(.secondary)
+                } else {
+                    Text(budgetPercent(plan)).fontWeight(.medium)
+                }
+            } else {
+                Text(day.usedLabel ?? String(localized: "No data")).foregroundStyle(.secondary)
+            }
+        } else if let allocation = day.allocation {
+            let bound = day.today && day.partial && !budget.spendingReserve ? "≤ " : ""
+            Text(bound + budgetPercent(allocation.amount)).fontWeight(day.today ? .semibold : .regular)
+        }
     }
 
     private var preferredControl: some View {
@@ -1143,10 +1205,11 @@ struct BudgetPreview: View {
                     }
                 }
             } else if projection.borrowed >= 0.005 {
-                let points = projection.borrowed.formatted(.number.precision(.fractionLength(0...2)))
-                Text(String(format: String(localized: "%@ pp borrowed"), points))
+                Text(String(format: String(localized: "%@ pp borrowed"), signedPoints(-projection.borrowed)))
+                    .foregroundStyle(.red)
             } else if projection.spare >= 0.005 {
-                Text(String(format: String(localized: "%@ spare"), budgetPercent(projection.spare)))
+                Text(String(format: String(localized: "%@ spare"), signedBudgetPercent(projection.spare)))
+                    .foregroundStyle(.green)
             } else {
                 Text("No borrowing")
             }
