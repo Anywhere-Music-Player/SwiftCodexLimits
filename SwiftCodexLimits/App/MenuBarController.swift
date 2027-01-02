@@ -601,6 +601,11 @@ enum BudgetDiagnostics {
         }
         report["caption"] = budget.statusCaption.string
         report["pausedBalance"] = budget.pausedBalance
+        report["chartLabel"] = budget.chartLabel
+        if let comparison = budget.dailySavingsRow {
+            report["dailyComparisonLabel"] = comparison.label
+            report["dailyComparisonValue"] = comparison.value
+        }
         report["availableNow"] = budget.availableNow
         report["pacePerHour"] = budget.pace
         report["targetPerHour"] = budget.target

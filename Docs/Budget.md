@@ -24,7 +24,7 @@ Use this reference when changing the menu, history, diagnostics or reset logic. 
 | Moment | Expected result |
 | --- | --- |
 | 30 points spent before a 03:38 refill | Retain 30 in gray. Start the active budget and pace again. |
-| 17 points spent after the refill | Daily history totals 47. The active plan was 13.98. Show about 14 green and −3 red. Hover shows 13.98 and 3.02 over. |
+| 17 points spent after the refill | Daily history totals 47. The active plan was 13.98. Show 13.98 green and −3.02 red in both daily history and the forecast. |
 | Next midnight with 83 left and a reset six days later at 03:38 | Today's usage is 0. Divide 83 by about 6.152 shares to get 13.49. The reduction from 14 is 0.51. |
 | Another point spent today | 12.49 available. The plan remains 13.49 because R drops by one while S rises by one. |
 | 3 spent by 01:14 | The dashed line allows 0.69 so far. Show 10.49% (−2.3%) in the menu bar and −0.51% beside the preferred 14%. |
@@ -35,7 +35,8 @@ Use this reference when changing the menu, history, diagnostics or reset logic. 
 
 - **Daily reduction** compares today's plan, rounded to hundredths, with P. Show it beside **Preferred daily budget** in Budget details. Yellow **Reduced by** takes precedence over a healthy pace. Faster spending retains the stronger warning. A reduction alone does not add a pace marker. When paused, the red overrun replaces the meter.
 - **Menu bar** shows the available amount followed by the signed difference from the daily dashed line, rounded to tenths. A positive value means savings and a negative value means excess spending so far. With partial history the difference is an upper bound. Keep possible savings neutral. Omit the difference at rounded zero, on reserve, while paused and during global plans.
-- **Saved so far** and **Spent above plan** compare spending with the dashed line at this moment. The line runs from midnight or refill to the earlier of midnight and reset. Local noon stays centered on 23- and 25-hour days. Never add savings to the available balance.
+- **Saved so far** and **Spent above plan** compare spending with the dashed line only while the daily allocation lasts. The line runs from midnight or refill to the earlier of midnight and reset. Local noon stays centered on 23- and 25-hour days. Never add savings to the available balance.
+- At the exact daily limit, show **Daily budget left** with 0%. Above the limit, show **Daily overrun** with the signed difference from the full daily allocation. The chart, comparison row and paused menu bar share this value. Retain the dashed line for context and hide the pace marker. Usable reserve stays separate. For example, spending 16% against 13.7% at 14:29 shows −2.3% even though the dashed line is 7.7 points away. With no more usage the overrun stays at −2.3% until the next budget starts.
 - **Current** uses the last hour of readings, with at least ten minutes of history. **Target** divides the available allocation by hours remaining. Early charges below one fifth of the plan get a grace period for pace warnings. Exhaustion takes priority.
 - **Menu bar pace** centers the action above Current / Target in a 59 pt section that grows for wide numbers. The action and current rate share a color. The slash and target use the standard text color. For example, with 68 points left and about 18.4 hours to go in a global plan, show red **↑ Speed up** above **0.00 / 3.70**, with only 0.00 in red on the second line. When measuring, show a gray ellipsis for Current. Keep the ≤ bound on a partial target.
 - **What if I use more today?** simulates additional spending without changing history. **Stop now** divides R by F when at least one full day remains. With less time left, show the allocation up to the actual reset. Keep this forecast separate from today's reduction.
@@ -65,7 +66,7 @@ Use the last actual refill whether scheduled, banked or full. A lower usage read
 - Store up to 50 hours of detailed samples and 30 local calendar days of totals on this Mac. Disabling tracking pauses collection. Clearing the account snapshot clears history. Skip out-of-order samples and windows outside the weekly duration tolerance.
 - Close a day on the next reading. Attribute a timely exact-midnight increment once to the closing day. A changed reading across a gap longer than six minutes cannot reliably locate that change. Mark uncertain totals as lower bounds. Do not invent a zero for a missing day.
 - A full refill or observed change of cycle restarts spending and pace. Reject late replies for retired deadlines, allowing clock drift. On reopening, replay recent samples and repair affected days. A timer or an announcement alone cannot establish a refill.
-- Archive the plan with the day. Compare only the last cycle's usage with that plan. Before-reset usage stays gray, including earlier cycles on multiple-refill days. Unknown plans remain gray. Match is yellow. Excess is red above the green portion within plan. The compact labels preserve very small overruns. Hover retains hundredths. The [monthly grid](../SwiftCodexLimits/App/SettingsView.swift) uses the same split.
+- Archive the plan with the day. Compare only the last cycle's usage with that plan. Before-reset usage stays gray, including earlier cycles on multiple-refill days. Unknown plans remain gray. Match is yellow. Excess is red above the green portion within plan. Preserve hundredths in the compact labels and tooltips. The [monthly grid](../SwiftCodexLimits/App/SettingsView.swift) uses the same split.
 
 ## 🌐 Alternative reset plan
 
@@ -77,10 +78,11 @@ Show only the 306 pt summary during an active global plan. Omit the **Budget det
 
 ## 🧪 Checks and change log
 
-Run `bash Scripts/check-presentation.sh`. The [daily checks](../Tests/DailyBudgetChecks.swift) cover the midnight example, history reopening, partial data, stale replies, small excesses, reserve, settings changes, global planning and daylight saving boundaries. For an installed app, compare `--budget-diagnostics` timestamps and PID with the running process. Inspect `cycleDays` (daily usage and allocations), `dailyPlan`, `dailyReduction`, `caption`, `pausedBalance` and the per-day `plan`, `beforeReset`, `afterReset` and `overBudget` fields. The `overBudget` field remains an unsigned magnitude for bar lengths. Compare the signed `budgetDelta` with `balanceLabel` for completed days.
+Run `bash Scripts/check-presentation.sh`. The [daily checks](../Tests/DailyBudgetChecks.swift) cover the midnight example, history reopening, partial data, stale replies, small excesses, reserve, settings changes, global planning and daylight saving boundaries. For an installed app, compare `--budget-diagnostics` timestamps and PID with the running process. Compare `dailyComparisonValue`, `chartLabel` and `pausedBalance` when paused. The raw `planDelta` measures the dashed line only. Inspect `cycleDays` (daily usage and allocations), `dailyPlan`, `dailyReduction`, `caption`, `pausedBalance` and the per-day `plan`, `beforeReset`, `afterReset` and `overBudget` fields. The `overBudget` field remains an unsigned magnitude for bar lengths. Compare the signed `budgetDelta` with `balanceLabel` for completed days.
 
 | Change | Behavior to preserve |
 | --- | --- |
+| 2 Jan 2027 | Switch to the actual daily overrun at exhaustion. Cover unchanged usage later in the day, exact limits, reserve, partial data and small overruns. |
 | 2 Jan 2027 | Use plan minus spending for signed differences. Preserve unsigned actual usage and distinguish the dashed line at the current time from the full daily plan. |
 | 2 Jan 2027 | Restore the Daily plan rows and show the split between spending within budget and overruns using archived daily plans. |
 | 2 Jan 2027 | Show daily charges since the latest refill in the forecast. Cover scheduled, early, repeated and midnight resets, gaps, relaunch and the eighth date. |

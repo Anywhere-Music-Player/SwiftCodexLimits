@@ -3,8 +3,19 @@ import SwiftUI
 extension DailyBudget {
     private var roundedPlanDelta: Double { (planDelta * 10).rounded() / 10 }
 
+    // Once today's allocation is used, waiting cannot reduce the amount over budget.
+    private var exhaustedDailyBalance: String? {
+        guard globalPlan == nil, planStatus == .exhausted else { return nil }
+        return signedBudgetPercent(-overrun, upperBound: partial)
+    }
+
     var dailySavingsRow: (label: String, value: String, color: Color)? {
         guard globalPlan == nil, allowance > 0 else { return nil }
+        if let balance = exhaustedDailyBalance {
+            return overrun > 0
+                ? (String(localized: "Daily overrun"), balance, .red)
+                : (String(localized: "Daily budget left"), balance, .secondary)
+        }
         let delta = roundedPlanDelta
         let amount = signedBudgetPercent(delta, upperBound: partial)
         if delta < 0 {
@@ -17,11 +28,8 @@ extension DailyBudget {
 
     var chartLabel: String {
         if globalPlan != nil { return now.formatted(date: .omitted, time: .shortened) }
+        if let balance = exhaustedDailyBalance { return balance }
         let bound = partial ? "≤ " : ""
-        if overrun > 0 {
-            return bound + String(format: String(localized: "%@ pp today"), signedPoints(-overrun))
-        }
-        if planStatus == .exhausted { return budgetPercent(0) }
         let delta = roundedPlanDelta
         return bound + String(format: String(localized: "%@ pp"), signedPoints(delta == 0 ? 0 : delta))
     }
@@ -166,8 +174,8 @@ extension DailyBudget {
     var planMarker: CGFloat? {
         guard globalPlan == nil else { return nil }
         switch signal {
-        case .starting, .onTrack, .belowPlan, .reduced, .measuring, .speedUp: return nil
-        case .abovePlan, .highRisk, .slowDown, .exhausted:
+        case .starting, .onTrack, .belowPlan, .reduced, .measuring, .speedUp, .exhausted: return nil
+        case .abovePlan, .highRisk, .slowDown:
             return (1 - planFraction) * planWidth
         }
     }
@@ -244,8 +252,7 @@ extension DailyBudget {
     var statusWidth: CGFloat { max(54, ceil(statusCaption.size().width)) }
 
     var pausedBalance: String? {
-        guard globalPlan == nil, paceRemaining == 0 else { return nil }
-        return signedBudgetPercent(-overrun, upperBound: partial)
+        paceRemaining == 0 ? exhaustedDailyBalance : nil
     }
 
     func statusImage(beside usage: NSImage?, textSize: MenuBarTextSize, displayScale: CGFloat = 2) -> NSImage {
@@ -782,13 +789,9 @@ extension DailyUsage {
         return (partial ? "≥" : "") + budgetPercent(amount)
     }
 
-    // Compact labels use tenths, keeping hundredths for very small segments.
     var overBudgetLabels: (within: String, excess: String)? {
-        guard let overBudget, let plan, let activeAmount else { return nil }
-        let precise = min(plan, overBudget) < 0.1 || activeAmount != activeAmount.rounded()
-        let within = precise ? (plan * 100).rounded() / 100 : (plan * 10).rounded() / 10
-        let excess = precise ? overBudget : activeAmount - within
-        return (budgetPercent(within), signedBudgetPercent(-excess, upperBound: partial && split == nil))
+        guard let overBudget, let plan else { return nil }
+        return (budgetPercent(plan), signedBudgetPercent(-overBudget, upperBound: partial && split == nil))
     }
 
     var beforeResetLabel: String? {

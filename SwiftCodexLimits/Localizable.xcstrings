@@ -312,17 +312,7 @@
         }
       }
     },
-    "%@ pp today" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ pp today"
-          }
-        }
-      }
-    },
+    "Daily overrun" : {},
     "%@ pp" : {
       "extractionState" : "manual",
       "localizations" : {

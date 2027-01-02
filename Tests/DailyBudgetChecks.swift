@@ -588,7 +588,7 @@ enum DailyBudgetChecks {
         precondition(risk.signal == .highRisk && risk.planMarker != nil)
         record(6, 83, reset: almostThreeDays)
         let over = read(6)!
-        precondition(over.overrun > 0 && over.adjusted && over.planMarker != nil)
+        precondition(over.overrun > 0 && over.adjusted && over.planMarker == nil)
         if let output = ProcessInfo.processInfo.environment["DAILY_RENDER_DIR"] {
             for dark in [true, false] {
                 NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
@@ -616,6 +616,7 @@ enum DailyBudgetChecks {
         let paused = read(22.9)!
         precondition(paused.spent == 14 && paused.adjusted && paused.advice == "Pause today")
         precondition(paused.pausedBalance == "−" + budgetPercent(0.02))
+        precondition(paused.chartLabel == paused.pausedBalance && paused.dailySavingsRow?.value == paused.pausedBalance)
         precondition(paused.usage.last?.overBudgetLabels?.excess == "−" + budgetPercent(0.02))
         BudgetDiagnostics.record(paused, visible: true, defaults: defaults)
         let pausedReport = try JSONSerialization.jsonObject(with: defaults.data(forKey: BudgetDiagnostics.key)!) as! [String: Any]
@@ -628,7 +629,8 @@ enum DailyBudgetChecks {
         let yesterday = rollover.usage[5]
         precondition(yesterday.amount == 47 && yesterday.split?.before == 30 && yesterday.activeAmount == 17)
         precondition(yesterday.overBudget == 3.02 && yesterday.historyHelp.contains("−" + budgetPercent(3.02)))
-        precondition(yesterday.overBudgetLabels?.within == "14%" && yesterday.overBudgetLabels?.excess == "−3%")
+        precondition(yesterday.overBudgetLabels?.within == budgetPercent(13.98))
+        precondition(yesterday.overBudgetLabels?.excess == "−" + budgetPercent(3.02))
         precondition(rollover.signal == .reduced && rollover.spent == 0 && rollover.weekly?.available == 83)
         precondition(rollover.advice == budgetPercent(13.49) && rollover.guidance == "Reduced by " + budgetPercent(0.51))
         precondition(rollover.statusCaption.string == budgetPercent(13.49))
@@ -754,6 +756,8 @@ enum DailyBudgetChecks {
         record(18, 48)
         let exact = read(18)!
         precondition(exact.pausedBalance == budgetPercent(0) && exact.advice == "Pause today")
+        precondition(exact.dailySavingsRow?.label == "Daily budget left" && exact.dailySavingsRow?.value == "0%")
+        precondition(exact.chartLabel == "0%" && exact.planMarker == nil)
         for size in MenuBarTextSize.allCases {
             let normal = freshDay.statusImage(beside: nil, textSize: size)
             precondition(paused.statusImage(beside: nil, textSize: size).size == normal.size)
@@ -770,7 +774,11 @@ enum DailyBudgetChecks {
             let deviation = spent == 11 ? " (−" + budgetPercent(0.4) + ")" : ""
             precondition(day.statusCaption.string == label + deviation && label == day.advice)
             precondition(day.pausedBalance == (spent >= 16 ? "−" + budgetPercent(Double(spent - 13)) : nil))
-            precondition(abs(day.planMarker! - (1 - hour / 24)) < 1e-9)
+            if spent < 13 {
+                precondition(abs(day.planMarker! - (1 - hour / 24)) < 1e-9)
+            } else {
+                precondition(day.planMarker == nil)
+            }
             precondition(day.meterFraction == max(0, 13 - Double(spent)) / 13)
             precondition(day.statusWidth == 54 && !day.adjusted && day.planWidth == 1)
             for dark in [true, false] {
@@ -811,6 +819,9 @@ enum DailyBudgetChecks {
                 let day = read(hour)!
                 let week = day.weekly!
                 precondition(day.planStatus == .exhausted && week.today == Double(left))
+                let balance = (day.partial ? "≤ " : "") + (spent == 13 ? "" : "−") + budgetPercent(Double(spent - 13))
+                precondition(day.chartLabel == balance && day.dailySavingsRow?.value == balance)
+                precondition(day.pausedBalance == (left == 0 ? balance : nil))
                 precondition(week.balance == Double(16 - spent))
                 let path = BudgetForecast(budget: day)!
                 precondition((path.early != nil) == (spent > 16))
@@ -1238,15 +1249,26 @@ enum DailyBudgetChecks {
         precondition(today.allocation?.amount == 0)
         precondition(over.pausedBalance == "−" + budgetPercent(2.3))
         precondition(over.usage.last?.overBudgetLabels?.excess == over.pausedBalance)
+        // At 14:29 the dashed line is 7.7 points away. The daily overrun is only 2.3.
+        precondition((over.planDelta * 10).rounded() == -77)
+        precondition(over.dailySavingsRow?.label == "Daily overrun")
+        precondition(over.dailySavingsRow?.value == over.pausedBalance && over.chartLabel == over.pausedBalance)
         try render(over, .init(), "cycle-over")
         BudgetDiagnostics.record(over, visible: true, defaults: defaults)
         let paused = try JSONSerialization.jsonObject(with: defaults.data(forKey: BudgetDiagnostics.key)!) as! [String: Any]
+        precondition(paused["dailyComparisonLabel"] as? String == "Daily overrun")
+        precondition(paused["dailyComparisonValue"] as? String == over.pausedBalance)
+        precondition(paused["chartLabel"] as? String == over.pausedBalance)
         let rows = paused["cycleDays"] as! [[String: Any]]
         precondition(rows[0]["overBudgetLabel"] as? String == "(−2%)" && rows[1]["showsUsage"] as? Bool == true)
         precondition(rows[0]["budgetDelta"] as? Double == -2 && rows[1]["balanceLabel"] as? String == today.balanceLabel)
         history.settings.percent = 8
         precondition(BudgetForecast(budget: reopen(now + 1))!.days.first?.plan == 14)
         history.settings.percent = 14
+        record(midnight + 20 * 60, 32)
+        let later = reopen(midnight + 20 * 60)
+        precondition(later.planDelta != over.planDelta && later.dailySavingsRow?.value == over.pausedBalance)
+        precondition(later.chartLabel == over.chartLabel && later.pausedBalance == over.pausedBalance)
         for index in 2...7 {
             record(index * midnight - 1, Double(30 + index))
             record(index * midnight, Double(30 + index))
