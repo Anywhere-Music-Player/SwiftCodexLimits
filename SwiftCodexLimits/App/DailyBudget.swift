@@ -409,6 +409,27 @@ struct DailyBudget {
     var allowance: Double { globalPlan?.opening ?? weekly?.dailyPlan ?? preferred }
     var remaining: Double { max(0, allowance - spent) }
     var overrun: Double { max(0, spent - allowance) }
+    // Only the part after a refill belongs to this cycle. A gap before that
+    // refill is harmless if the next midnight has a known opening balance.
+    func cycleReadingIsPartial(at index: Int) -> Bool {
+        guard index < cycleUsage.count - 1 else { return partial }
+        let day = cycleUsage[index]
+        return day.partial && (day.split == nil || cycleUsage[index + 1].openingRemaining == nil)
+    }
+
+    // Add the signed daily differences at the precision shown in Daily plan.
+    // Never credit unused time today or deduct this balance from the weekly pool.
+    var cycleBalance: Double? {
+        guard globalPlan == nil, cycleDay == cycleUsage.count, !cycleUsage.isEmpty else { return nil }
+        var hundredths = 0
+        for index in cycleUsage.indices {
+            guard !cycleReadingIsPartial(at: index), let delta = cycleUsage[index].budgetDelta else { return nil }
+            let counted = index == cycleUsage.count - 1 ? min(0, delta) : delta
+            hundredths += Int((counted * 100).rounded())
+        }
+        return Double(hundredths) / 100
+    }
+
     var reduction: Double {
         guard globalPlan == nil else { return 0 }
         return max(0, preferred - (allowance * 100).rounded() / 100)

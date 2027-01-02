@@ -45,7 +45,7 @@ The menu bar shows the balance without adding the savings to it. The left exampl
 
 Click **Budget details** to open a second column on the right. The daily chart and history stay on the left. Both charts adapt to the available screen height.
 
-**Forecast until reset** compares your preferred daily budget with the remaining weekly balance. Blue shows recorded usage. If your preference would exhaust the balance early, a dashed red line shows when, and green shows the daily plan that lasts until reset. Otherwise, the panel shows the weekly reserve at your preferred rate. The last partial day includes the reset time.
+**Forecast until reset** compares your preferred daily budget with the remaining weekly balance. Blue shows recorded usage. If your preference would exhaust the balance early, a dashed red line shows when, and green shows the daily plan that lasts until reset. Otherwise, the panel shows the weekly reserve at your preferred rate. The last partial day includes the reset time. If the balance will run out early, compare the scheduled reset (**Plan ends**) directly above the projected **Runs out** date and time.
 
 <p align="center">
   <picture>
@@ -82,7 +82,7 @@ In the forecast above, **−3.67%** beside **Preferred daily budget** shows why 
 - **19:30 · Slow down.** You have spent 11% of 13%. The remaining 2 points must last 4½ hours, so aim for about 0.44 percentage points per hour (pp/h).
 - **21:00 · Using reserve.** You have spent 15% of 13%. The chart extends below zero. With 53% left and four more days at 13%, you can use **1% spare** before reducing a future day's plan.
 
-A plus sign means savings and a minus sign means overspending. While you have budget left, the daily chart compares your spending with the dashed line. Once you use the full daily budget, the chart and the row below it show the actual daily balance. Spending 16% on a 13.7% plan shows **−2.3%**. That overrun stays the same as time passes unless spending or the budget changes. The solid line tracks what remains. **Spent less** and **Spent more** compare total spending so far with the daily plan. Orange warns of a fast pace. Red calls for slowing down or flags an exhausted budget. The meter's plan marker disappears when the budget is green.
+A plus sign means savings and a minus sign means overspending. While you have budget left, the daily chart compares your spending with the dashed line. Once you use the full daily budget, the chart shows today's overrun. After the first day closes or you reach your budget, the row below adds up savings and overspending since the last reset. Savings count at midnight. Overruns count immediately. For example, **−2%** yesterday and **−5.3%** today give **−7.3%** since reset. The solid line tracks what remains. **Spent less** and **Spent more** compare total spending so far with the daily plan. Orange warns of a fast pace. Red calls for slowing down or flags an exhausted budget. The meter's plan marker disappears when the budget is green.
 
 The menu bar shows guidance above **Current / Target**. Both rates use percentage points per hour (pp/h). **Current** uses up to the last hour of observations and shows **…** until there are ten minutes of readings. **Target** divides the remaining budget by the hours left.
 

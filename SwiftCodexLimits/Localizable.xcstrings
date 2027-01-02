@@ -312,7 +312,14 @@
         }
       }
     },
-    "Daily overrun" : {},
+    "Since reset" : {},
+    "Over plan since reset" : {},
+    "Saved since reset" : {},
+    "Incomplete history" : {},
+    "Plan ends" : {},
+    "Savings and overruns from completed days plus any overrun today. Unused budget counts as savings at midnight." : {},
+    "Some daily readings or budgets since the last reset are missing." : {},
+    "Compared with the dashed line at the current time." : {},
     "%@ pp" : {
       "extractionState" : "manual",
       "localizations" : {

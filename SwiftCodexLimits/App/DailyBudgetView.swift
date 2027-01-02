@@ -9,12 +9,21 @@ extension DailyBudget {
         return signedBudgetPercent(-overrun, upperBound: partial)
     }
 
-    var dailySavingsRow: (label: String, value: String, color: Color)? {
+    var showsDeadlineComparison: Bool {
+        guard globalPlan == nil, let weekly else { return false }
+        return weekly.available > 0 && weekly.balance < 0
+    }
+
+    var comparisonRow: (label: String, value: String, color: Color)? {
         guard globalPlan == nil, allowance > 0 else { return nil }
-        if let balance = exhaustedDailyBalance {
-            return overrun > 0
-                ? (String(localized: "Daily overrun"), balance, .red)
-                : (String(localized: "Daily budget left"), balance, .secondary)
+        if (cycleUsage.count > 1 || planStatus == .exhausted), let balance = cycleBalance {
+            let value = signedBudgetPercent(balance)
+            if balance < 0 { return (String(localized: "Over plan since reset"), value, .red) }
+            if balance > 0 { return (String(localized: "Saved since reset"), value, .green) }
+            return (String(localized: "Since reset"), value, .secondary)
+        }
+        if planStatus == .exhausted {
+            return (String(localized: "Since reset"), String(localized: "Incomplete history"), .secondary)
         }
         let delta = roundedPlanDelta
         let amount = signedBudgetPercent(delta, upperBound: partial)
@@ -24,6 +33,18 @@ extension DailyBudget {
         // Missing readings may include spending that we cannot attribute to today.
         return (String(localized: "Saved so far"), amount,
                 delta > 0 && !partial ? .green : .secondary)
+    }
+
+    var comparisonHelp: String {
+        if cycleUsage.count > 1 || planStatus == .exhausted {
+            if cycleBalance != nil {
+                return String(localized: "Savings and overruns from completed days plus any overrun today. Unused budget counts as savings at midnight.")
+            }
+            if planStatus == .exhausted {
+                return String(localized: "Some daily readings or budgets since the last reset are missing.")
+            }
+        }
+        return String(localized: "Compared with the dashed line at the current time.")
     }
 
     var chartLabel: String {
@@ -301,7 +322,10 @@ struct BudgetMenuLayout {
     var height: CGFloat { max(440, min(600, available)) }
     private var expansion: CGFloat { (height - 440) / 160 }
     var gap: CGFloat { scaled(5, 9) }
-    var chartHeight: CGFloat { scaled(87, 161) }
+    func chartHeight(for budget: DailyBudget) -> CGFloat {
+        // Keep both plots and pace rows aligned when the two dates are stacked.
+        scaled(87, 161) - (budget.showsDeadlineComparison ? 17 : 0)
+    }
     var plotTop: CGFloat { 23 }
     var buttonHeight: CGFloat { scaled(26, 32) }
     var verticalInset: CGFloat { scaled(9, 13) }
@@ -610,14 +634,15 @@ struct DailyBudgetView: View {
             }.font(.caption).foregroundStyle(.secondary).frame(height: 13)
             chart
             BudgetChartAxis(start: budget.interval.start, middle: budget.noon, end: budget.interval.end)
-            if let savings = budget.dailySavingsRow {
+            if let savings = budget.comparisonRow {
                 HStack {
                     Text(savings.label)
                     Spacer()
                     Text(savings.value).fontWeight(.semibold).foregroundStyle(savings.color)
                 }
                 .accessibilityElement(children: .combine)
-                .frame(height: 16)
+                .frame(height: budget.showsDeadlineComparison ? 33 : 16, alignment: .bottom)
+                .help(budget.comparisonHelp)
             }
             if let target = budget.target, target > 0 || budget.globalPlan == nil {
                 HStack {
@@ -766,8 +791,8 @@ struct DailyBudgetView: View {
             context.draw(label, at: CGPoint(x: space.midX, y: bottom), anchor: .bottom)
         }
         .frame(minWidth: 278, idealWidth: 278)
-        .frame(minHeight: budget.globalPlan == nil ? layout.chartHeight : 86,
-               idealHeight: layout.chartHeight, maxHeight: budget.globalPlan == nil ? layout.chartHeight : .infinity)
+        .frame(minHeight: budget.globalPlan == nil ? layout.chartHeight(for: budget) : 86,
+               idealHeight: layout.chartHeight(for: budget), maxHeight: budget.globalPlan == nil ? layout.chartHeight(for: budget) : .infinity)
         .accessibilityLabel(budget.accessibilityLabel)
     }
 

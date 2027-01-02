@@ -67,11 +67,9 @@ struct BudgetForecast {
         var rows = history.indices.map { index in
             let day = history[index]
             let today = index == history.count - 1
-            // A gap before a refill does not invalidate spending after it.
-            let uncertainEnd = !today && history[index + 1].openingRemaining == nil
             return Day(date: day.date, refill: day.split?.reset,
                        used: today ? budget.spent : day.activeAmount,
-                       partial: today ? budget.partial : day.partial && (day.split == nil || uncertainEnd),
+                       partial: budget.cycleReadingIsPartial(at: index),
                        allocation: today ? week.days.first : nil, plan: day.plan, budgetDelta: day.budgetDelta)
         }
         rows += week.days.dropFirst().map {
@@ -160,8 +158,10 @@ struct BudgetForecastView: View {
             HStack {
                 Text("Forecast until reset").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Text(week.reset, format: .dateTime.day().month(.abbreviated).hour().minute())
-                    .font(.caption).foregroundStyle(.secondary)
+                if !budget.showsDeadlineComparison {
+                    Text(week.reset, format: .dateTime.day().month(.abbreviated).hour().minute())
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }.frame(height: 23)
             HStack {
                 Text(String(format: String(localized: "%@ at %@"),
@@ -186,8 +186,21 @@ struct BudgetForecastView: View {
             BudgetChartAxis(start: start, middle: start.addingTimeInterval(week.reset.timeIntervalSince(start) / 2),
                             end: week.reset)
                 .padding(.leading, 23)
-            if budget.dailySavingsRow != nil || week.available == 0 {
-                outcome.frame(height: 16)
+            if budget.comparisonRow != nil || week.available == 0 {
+                VStack(spacing: 3) {
+                    if budget.showsDeadlineComparison {
+                        HStack {
+                            Text("Plan ends")
+                            Spacer()
+                            Text(forecast.reset, format: .dateTime.day().month(.abbreviated).hour().minute())
+                        }
+                        .padding(.horizontal, 6)
+                        .foregroundStyle(.secondary)
+                        .frame(height: 14)
+                        .accessibilityElement(children: .combine)
+                    }
+                    outcome.frame(height: 16)
+                }
             }
             HStack {
                 Text("Current pace")
@@ -301,7 +314,7 @@ struct BudgetForecastView: View {
             if abs(labelY - rect.midY) < 7 { labelY = rect.midY + (below ? 7 : -7) }
             context.draw(resolved, at: CGPoint(x: labelX, y: labelY), anchor: .center)
         }
-        .frame(height: layout.chartHeight)
+        .frame(height: layout.chartHeight(for: budget))
         .accessibilityLabel(String(localized: "Forecast until reset"))
         .accessibilityValue(budgetPercent(week.available))
     }
